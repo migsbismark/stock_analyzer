@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Price History</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+    }
+    h1 { color: #10b981; font-size: 1.5rem; margin-bottom: 16px; }
+    .chart-container { width: 100%; max-width: 900px; height: 400px; }
+    .error { color: #f87171; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">Price History — Past Year</h1>
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+  </div>
+  <p id="error" class="error"></p>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const ticker = (params.get('ticker') || '').toUpperCase();
+
+    if (!ticker) {
+      document.getElementById('error').textContent = 'No ticker specified. Add ?ticker=AAPL to the URL.';
+    } else {
+      document.getElementById('title').textContent = `Price History — Past Year (${ticker})`;
+      document.getElementById('error').textContent = 'Loading…';
+
+      const apiBase = params.get('api') || window.location.origin;
+      const url = apiBase.replace(/\/$/, '') + '/price-history?ticker=' + encodeURIComponent(ticker);
+
+      fetch(url)
+        .then(res => {
+          if (!res.ok) return res.text().then(t => Promise.reject(new Error(res.status + ': ' + (t || res.statusText))));
+          return res.json();
+        })
+        .then(({ priceHistory, ticker: t }) => {
+          if (!priceHistory || priceHistory.length === 0) throw new Error('No price data available');
+          const labels = priceHistory.map(p => {
+            const d = typeof p.date === 'string' ? p.date : String(p.date);
+            return d.slice(5);
+          });
+          const data = priceHistory.map(p => Number(p.close).toFixed(2));
+
+          new Chart(document.getElementById('chart'), {
+            type: 'line',
+            data: {
+              labels,
+              datasets: [{
+                label: 'Close ($)',
+                data,
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                fill: true,
+                tension: 0.1
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { labels: { color: '#94a3b8' } }
+              },
+              scales: {
+                x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+                y: { ticks: { color: '#94a3b8', callback: v => '$' + v }, grid: { color: '#334155' } }
+              }
+            }
+          });
+          document.getElementById('error').textContent = '';
+        })
+        .catch(err => {
+          document.getElementById('error').textContent = err.message || 'Could not load chart data. Try adding ?api=http://localhost:3001 if the API runs separately.';
+        });
+    }
+  </script>
+</body>
+</html>
